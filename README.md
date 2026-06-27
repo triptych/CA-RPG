@@ -12,6 +12,8 @@ If you've deployed it to GitHub Pages, link it here:
 https://<your-username>.github.io/<repo-name>/
 ```
 
+For example: [cell-tactics](cell-tactics.html)
+
 ## Quick start
 
 ```bash
