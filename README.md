@@ -1,4 +1,4 @@
-# Cell Tactics
+# CA-RPG
 
 A self-running tactical battle simulation that crosses a **cellular automaton** with **turn-based RPG rules**. Every tile on the grid is an autonomous agent — a hero, a monster, a spawning structure, loot, or a barrier — and each one decides for itself what to do every turn. There's no central AI; the army-scale behavior is purely emergent from thousands of identical local decisions.
 
