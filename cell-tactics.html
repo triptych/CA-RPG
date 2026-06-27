@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CELL TACTICS — emergent grid warfare</title>
+<style>
+  :root{
+    --bg:#0d0f12;
+    --panel:#15191f;
+    --line:#272d36;
+    --ink:#c8d0da;
+    --dim:#6b7681;
+    --warrior:#e0533d;   /* red - melee */
+    --archer:#e0a93d;    /* amber - ranged */
+    --mage:#7d6cff;      /* violet - aoe */
+    --healer:#4fd6a0;    /* green - support */
+    --monster:#9aa0a8;   /* grey - hostile */
+    --loot:#ffe27a;      /* gold */
+    --barrier:#3a424d;   /* wall */
+    --grid:#101317;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"DM Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;
+    border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+  h1{font-size:24px;letter-spacing:4px;margin:0;font-weight:700}
+  h1 .b{color:var(--warrior)}
+  .sub{color:var(--dim);font-size:12px;letter-spacing:1px}
+  .layout{display:grid;grid-template-columns:1fr 280px;gap:18px}
+  @media(max-width:820px){.layout{grid-template-columns:1fr}}
+  .board-shell{background:var(--panel);border:1px solid var(--line);padding:10px;border-radius:4px}
+  canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:var(--grid);border-radius:2px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .scenarios{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .scenarios .sclabel{font-size:10px;letter-spacing:2px;color:var(--dim);margin-right:2px}
+  button.sc{font-size:11px;padding:5px 10px;background:#161b22;border-color:var(--line)}
+  button.sc:hover{border-color:var(--archer);color:var(--archer)}
+  #share{background:#1d232b;border-color:var(--healer);color:var(--healer)}
+  #share:hover{background:#202a2b}
+  button{font-family:inherit;font-size:12px;letter-spacing:1px;color:var(--ink);
+    background:#1d232b;border:1px solid var(--line);padding:8px 14px;border-radius:3px;cursor:pointer;
+    transition:.12s}
+  button:hover{border-color:var(--dim);background:#232a33}
+  button:focus-visible{outline:2px solid var(--healer);outline-offset:2px}
+  button.primary{background:var(--warrior);border-color:var(--warrior);color:#0d0f12;font-weight:700}
+  button.primary:hover{filter:brightness(1.1)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px}
+  .panel h2{font-size:11px;letter-spacing:2px;color:var(--dim);margin:0 0 10px;text-transform:uppercase}
+  .legend{display:flex;flex-direction:column;gap:7px;font-size:12px}
+  .legend .row{display:flex;align-items:center;gap:9px}
+  .sw{width:13px;height:13px;border-radius:2px;flex:none}
+  .legend .desc{color:var(--dim);font-size:10.5px}
+  .tally{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12px;margin-top:12px}
+  .tally .n{color:var(--ink);font-weight:700}
+  .turnline{font-size:12px;color:var(--dim);letter-spacing:1px;margin:14px 0 4px}
+  .turnline b{color:var(--healer)}
+  .log{background:#0a0c0f;border:1px solid var(--line);border-radius:3px;height:150px;overflow-y:auto;
+    padding:8px 10px;font-size:11px;line-height:1.55;color:var(--dim);margin-top:8px}
+  .log .e{color:var(--archer)}
+  .speed{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);margin-top:10px}
+  .speed input{flex:1}
+  .winner{text-align:center;padding:10px;border-radius:3px;font-weight:700;letter-spacing:2px;
+    margin-top:12px;display:none}
+  .tune{display:flex;flex-direction:column;gap:11px}
+  .tune .grp{font-size:10px;letter-spacing:2px;color:var(--warrior);text-transform:uppercase;
+    border-bottom:1px solid var(--line);padding-bottom:4px;margin-top:4px}
+  .slab{display:flex;flex-direction:column;gap:3px;font-size:11px}
+  .slab .top{display:flex;justify-content:space-between;color:var(--dim)}
+  .slab .top b{color:var(--ink);font-weight:700}
+  .slab input[type=range]{width:100%;accent-color:var(--healer);height:14px}
+  .ratio{font-size:11px;color:var(--dim);text-align:center;padding:6px;background:#0a0c0f;
+    border:1px solid var(--line);border-radius:3px}
+  .ratio b{color:var(--archer)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CELL<span class="b">·</span>TACTICS</h1>
+    <span class="sub">cellular automata × turn-based rpg — each cell decides for itself</span>
+  </header>
+
+  <div class="layout">
+    <div>
+      <div class="board-shell">
+        <canvas id="board" width="320" height="320"></canvas>
+      </div>
+      <div class="controls">
+        <button class="primary" id="play">▶ RUN</button>
+        <button id="step">STEP</button>
+        <button id="reset">RESET</button>
+        <button id="seed">NEW SEED</button>
+        <button id="share">🔗 SHARE</button>
+      </div>
+      <div class="scenarios">
+        <span class="sclabel">SCENARIOS</span>
+        <button class="sc" data-scenario="balanced">Balanced</button>
+        <button class="sc" data-scenario="laststand">Last Stand</button>
+        <button class="sc" data-scenario="glass">Glass Cannons</button>
+        <button class="sc" data-scenario="siege">Siege Grind</button>
+        <button class="sc" data-scenario="ranged">Ranged Terror</button>
+        <button class="sc" data-scenario="alife">Pure ALife</button>
+      </div>
+      <div class="speed">
+        <span>SLOW</span><input type="range" id="speed" min="40" max="600" value="220"><span>FAST</span>
+      </div>
+      <div class="turnline">TURN <b id="turn">0</b> &nbsp;·&nbsp; ACTIONS THIS TURN <b id="acts">0</b></div>
+      <div class="log" id="log"></div>
+    </div>
+
+    <aside>
+      <div class="panel">
+        <h2>Unit classes</h2>
+        <div class="legend">
+          <div class="row"><span class="sw" style="background:var(--warrior)"></span>
+            <div>Warrior<div class="desc">melee, high HP, hits adjacent</div></div></div>
+          <div class="row"><span class="sw" style="background:var(--archer)"></span>
+            <div>Archer<div class="desc">strikes up to 3 tiles in a line</div></div></div>
+          <div class="row"><span class="sw" style="background:var(--mage)"></span>
+            <div>Mage<div class="desc">splash damage to a 3×3 area</div></div></div>
+          <div class="row"><span class="sw" style="background:var(--healer)"></span>
+            <div>Healer<div class="desc">mends nearby allies, never attacks</div></div></div>
+          <div class="row"><span class="sw" style="background:var(--monster)"></span>
+            <div>Monster<div class="desc">hostile to all heroes</div></div></div>
+          <div class="row"><span class="sw" style="background:#46c0e8"></span>
+            <div>Town<div class="desc">spawns heroes; taxes nearby heroes' gold to self-repair</div></div></div>
+          <div class="row"><span class="sw" style="background:#b8434f"></span>
+            <div>Den<div class="desc">spawns monsters; taxes nearby monsters' gold to self-repair</div></div></div>
+          <div class="row"><span class="sw" style="background:var(--loot)"></span>
+            <div>Loot<div class="desc">grabbed for +HP / +power / +gold</div></div></div>
+          <div class="row"><span class="sw" style="background:#7a5a3a"></span>
+            <div>Corpse<div class="desc">fallen hero; monsters eat it to heal & take gold</div></div></div>
+          <div class="row"><span class="sw" style="background:var(--barrier)"></span>
+            <div>Barrier<div class="desc">blocks movement & sight</div></div></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <h2>Living census</h2>
+        <div class="tally" id="tally"></div>
+        <div class="winner" id="winner"></div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <h2>Battlefield tuning</h2>
+        <div class="ratio">monsters <b id="rMon">0</b> vs heroes <b id="rHero">0</b> &nbsp;·&nbsp; <b id="rRatio">—</b>:1</div>
+        <div class="tune" style="margin-top:10px">
+          <div class="grp">Counts</div>
+          <div class="slab"><div class="top"><span>Hero count</span><b id="vHeroes">28</b></div>
+            <input type="range" id="sHeroes" min="4" max="60" value="28"></div>
+          <div class="slab"><div class="top"><span>Monster ×heroes</span><b id="vMonMult">1.6</b></div>
+            <input type="range" id="sMonMult" min="5" max="60" value="16"></div>
+          <div class="slab"><div class="top"><span>Loot</span><b id="vLoot">14</b></div>
+            <input type="range" id="sLoot" min="0" max="50" value="14"></div>
+          <div class="slab"><div class="top"><span>Barriers</span><b id="vBarr">26</b></div>
+            <input type="range" id="sBarr" min="0" max="60" value="26"></div>
+
+          <div class="grp">Monster strength</div>
+          <div class="slab"><div class="top"><span>Monster HP</span><b id="vMonHp">10</b></div>
+            <input type="range" id="sMonHp" min="4" max="30" value="10"></div>
+          <div class="slab"><div class="top"><span>Monster attack</span><b id="vMonAtk">4</b></div>
+            <input type="range" id="sMonAtk" min="1" max="12" value="4"></div>
+          <div class="slab"><div class="top"><span>Monster range</span><b id="vMonRng">1</b></div>
+            <input type="range" id="sMonRng" min="1" max="4" value="1"></div>
+          <div class="slab"><div class="top"><span>Corpse heal %maxHP</span><b id="vEat">35</b></div>
+            <input type="range" id="sEat" min="0" max="100" value="35"></div>
+
+          <div class="grp">Structures</div>
+          <div class="slab"><div class="top"><span>Towns</span><b id="vTowns">2</b></div>
+            <input type="range" id="sTowns" min="0" max="8" value="2"></div>
+          <div class="slab"><div class="top"><span>Dens</span><b id="vDens">3</b></div>
+            <input type="range" id="sDens" min="0" max="8" value="3"></div>
+          <div class="slab"><div class="top"><span>Structure HP</span><b id="vStructHp">40</b></div>
+            <input type="range" id="sStructHp" min="10" max="120" value="40"></div>
+          <div class="slab"><div class="top"><span>Spawn chance %/step</span><b id="vSpawn">18</b></div>
+            <input type="range" id="sSpawn" min="0" max="100" value="18"></div>
+          <div class="slab"><div class="top"><span>Gold tithe /step (max)</span><b id="vTithe">3</b></div>
+            <input type="range" id="sTithe" min="0" max="15" value="3"></div>
+          <div class="slab"><div class="top"><span>HP repaired per gold</span><b id="vRepair">2</b></div>
+            <input type="range" id="sRepair" min="1" max="10" value="2"></div>
+
+          <div class="grp">Hero mix (share)</div>
+          <div class="slab"><div class="top"><span>Warriors</span><b id="vWar">9</b></div>
+            <input type="range" id="sWar" min="0" max="12" value="9"></div>
+          <div class="slab"><div class="top"><span>Archers</span><b id="vArc">7</b></div>
+            <input type="range" id="sArc" min="0" max="12" value="7"></div>
+          <div class="slab"><div class="top"><span>Mages</span><b id="vMag">5</b></div>
+            <input type="range" id="sMag" min="0" max="12" value="5"></div>
+          <div class="slab"><div class="top"><span>Healers</span><b id="vHea">5</b></div>
+            <input type="range" id="sHea" min="0" max="12" value="5"></div>
+        </div>
+        <div class="legend" style="font-size:10px;color:var(--dim);margin-top:8px;line-height:1.4">
+          Sliders apply on the next RESET / NEW SEED.
+        </div>
+        <div class="grp" style="color:var(--healer);margin-top:14px">Presets</div>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <input id="presetName" placeholder="preset name" autocomplete="off"
+            style="flex:1;min-width:0;font-family:inherit;font-size:11px;background:#0a0c0f;
+            color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:6px 8px">
+          <button id="presetSave" style="padding:6px 10px">SAVE</button>
+        </div>
+        <select id="presetList" style="width:100%;margin-top:7px;font-family:inherit;font-size:11px;
+          background:#0a0c0f;color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:6px">
+          <option value="">— saved presets —</option>
+        </select>
+        <div style="display:flex;gap:6px;margin-top:7px">
+          <button id="presetLoad" style="flex:1;padding:6px 10px">LOAD</button>
+          <button id="presetDelete" style="flex:1;padding:6px 10px">DELETE</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:7px">
+          <button id="presetExport" style="flex:1;padding:6px 10px">EXPORT</button>
+          <button id="presetImport" style="flex:1;padding:6px 10px">IMPORT</button>
+        </div>
+        <textarea id="presetCode" placeholder="paste a code here, then IMPORT"
+          spellcheck="false" autocomplete="off"
+          style="display:none;width:100%;margin-top:7px;height:54px;resize:vertical;
+          font-family:inherit;font-size:10px;background:#0a0c0f;color:var(--healer);
+          border:1px solid var(--line);border-radius:3px;padding:6px;word-break:break-all"></textarea>
+        <div id="presetMsg" style="font-size:10px;color:var(--dim);margin-top:6px;min-height:12px"></div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <h2>How a cell acts</h2>
+        <div class="legend" style="font-size:11px;line-height:1.5;color:var(--dim)">
+          Each turn, every living cell evaluates in priority order:
+          heal a hurt ally → attack an enemy in range → (monsters) eat an
+          adjacent corpse → grab adjacent loot → step toward the nearest target.
+          Loot gives gold. A slain hero leaves a corpse holding its gold;
+          a monster that eats one heals and pockets that gold. Killing a monster
+          hands its gold to the hero who struck the blow. A wounded town or den
+          taxes the gold of its own units standing adjacent, turning it into repairs.
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+// Preset storage: use localStorage (works on GitHub Pages / any static host).
+// Falls back to in-memory if localStorage is unavailable (e.g. sandboxed iframe).
+const Store = (()=>{
+  const PREFIX='cellTactics:';
+  let ok=false;
+  try{ const k='__ct_test__'; localStorage.setItem(k,'1'); localStorage.removeItem(k); ok=true; }catch(e){ ok=false; }
+  const mem={};
+  if(ok){
+    return {
+      get:k=>{ const v=localStorage.getItem(PREFIX+k); return v==null?null:{key:k,value:v}; },
+      set:(k,v)=>{ localStorage.setItem(PREFIX+k,v); return {key:k,value:v}; },
+      delete:k=>{ localStorage.removeItem(PREFIX+k); return {key:k,deleted:true}; },
+      list:(prefix='')=>({keys:Object.keys(localStorage)
+        .filter(k=>k.startsWith(PREFIX+prefix)).map(k=>k.slice(PREFIX.length))})
+    };
+  }
+  return {
+    get:k=>(k in mem)?{key:k,value:mem[k]}:null,
+    set:(k,v)=>{mem[k]=v;return{key:k,value:v};},
+    delete:k=>{delete mem[k];return{key:k,deleted:true};},
+    list:(prefix='')=>({keys:Object.keys(mem).filter(k=>k.startsWith(prefix))})
+  };
+})();
+const SIZE = 32, CELL = 10;
+const cv = document.getElementById('board'), ctx = cv.getContext('2d');
+const EMPTY=0, BARRIER=1, LOOT=2, MONSTER=3, WARRIOR=4, ARCHER=5, MAGE=6, HEALER=7, TOWN=8, DEN=9, FOOD=10;
+const HERO = new Set([WARRIOR,ARCHER,MAGE,HEALER]);
+const HERO_SIDE = new Set([WARRIOR,ARCHER,MAGE,HEALER,TOWN]);
+const MON_SIDE  = new Set([MONSTER,DEN]);
+const STRUCT = new Set([TOWN,DEN]);
+const COL = {
+  [BARRIER]:'#3a424d',[LOOT]:'#ffe27a',[MONSTER]:'#9aa0a8',
+  [WARRIOR]:'#e0533d',[ARCHER]:'#e0a93d',[MAGE]:'#7d6cff',[HEALER]:'#4fd6a0',
+  [TOWN]:'#46c0e8',[DEN]:'#b8434f',[FOOD]:'#7a5a3a'
+};
+const NAME = {[MONSTER]:'monster',[WARRIOR]:'warrior',[ARCHER]:'archer',[MAGE]:'mage',[HEALER]:'healer',
+  [TOWN]:'town',[DEN]:'den',[FOOD]:'corpse'};
+
+// read tuning sliders into a config object
+function cfg(){
+  const v=id=>+document.getElementById(id).value;
+  return {
+    heroes:v('sHeroes'), monMult:v('sMonMult')/10, loot:v('sLoot'), barriers:v('sBarr'),
+    monHp:v('sMonHp'), monAtk:v('sMonAtk'), monRng:v('sMonRng'),
+    towns:v('sTowns'), dens:v('sDens'),
+    structHp:v('sStructHp'), spawnPct:v('sSpawn'), eatHeal:v('sEat'),
+    titheMax:v('sTithe'), repairPerGold:v('sRepair'),
+    mix:{[WARRIOR]:v('sWar'),[ARCHER]:v('sArc'),[MAGE]:v('sMag'),[HEALER]:v('sHea')}
+  };
+}
+function STATS(){
+  const c=cfg();
+  return {
+    [WARRIOR]:{hp:14,atk:5,range:1,heal:0},
+    [ARCHER] :{hp:8 ,atk:4,range:3,heal:0},
+    [MAGE]   :{hp:7 ,atk:3,range:2,heal:0},
+    [HEALER] :{hp:9 ,atk:0,range:0,heal:4},
+    [MONSTER]:{hp:c.monHp,atk:c.monAtk,range:c.monRng,heal:0},
+    [TOWN]   :{hp:c.structHp,atk:0,range:0,heal:0},
+    [DEN]    :{hp:c.structHp,atk:0,range:0,heal:0},
+  };
+}
+let STAT = {
+  [WARRIOR]:{hp:14,atk:5,range:1,heal:0},
+  [ARCHER] :{hp:8 ,atk:4,range:3,heal:0},
+  [MAGE]   :{hp:7 ,atk:3,range:2,heal:0},
+  [HEALER] :{hp:9 ,atk:0,range:0,heal:4},
+  [MONSTER]:{hp:10,atk:4,range:1,heal:0},
+  [TOWN]   :{hp:40,atk:0,range:0,heal:0},
+  [DEN]    :{hp:40,atk:0,range:0,heal:0},
+};
+
+let grid, turn, running=false, timer=null, delay=220;
+const elTurn=document.getElementById('turn'), elActs=document.getElementById('acts'),
+      elLog=document.getElementById('log'), elTally=document.getElementById('tally'),
+      elWinner=document.getElementById('winner');
+
+function rnd(n){return Math.floor(Math.random()*n);}
+function key(x,y){return y*SIZE+x;}
+function inb(x,y){return x>=0&&y>=0&&x<SIZE&&y<SIZE;}
+
+function newCell(type,gold){
+  if(type===LOOT||type===BARRIER||type===EMPTY) return {type};
+  if(type===FOOD) return {type,gold:gold||0};
+  const s=STAT[type];
+  return {type,hp:s.hp,maxhp:s.hp,atk:s.atk,range:s.range,heal:s.heal,gold:gold||0};
+}
+
+function seed(){
+  STAT = STATS();
+  const c = cfg();
+  grid = new Array(SIZE*SIZE).fill(0).map(()=>newCell(EMPTY));
+  // barriers — a few clusters
+  for(let i=0;i<c.barriers;i++){
+    const x=rnd(SIZE),y=rnd(SIZE);
+    for(let d=0;d<rnd(4)+1;d++){
+      const xx=x+rnd(3)-1, yy=y+rnd(3)-1;
+      if(inb(xx,yy)) grid[key(xx,yy)]=newCell(BARRIER);
+    }
+  }
+  const place=(type,count)=>{
+    let placed=0,guard=0;
+    while(placed<count && guard++<8000){
+      const x=rnd(SIZE),y=rnd(SIZE);
+      if(grid[key(x,y)].type===EMPTY){grid[key(x,y)]=newCell(type);placed++;}
+    }
+  };
+  // scale hero mix to requested total
+  const mix=c.mix, mixSum=mix[WARRIOR]+mix[ARCHER]+mix[MAGE]+mix[HEALER] || 1;
+  let assigned=0; const counts={};
+  for(const t of [WARRIOR,ARCHER,MAGE,HEALER]){
+    counts[t]=Math.round(c.heroes*mix[t]/mixSum); assigned+=counts[t];
+  }
+  counts[WARRIOR]+=c.heroes-assigned; // fix rounding drift
+  if(counts[WARRIOR]<0)counts[WARRIOR]=0;
+  for(const t of [WARRIOR,ARCHER,MAGE,HEALER]) place(t,counts[t]);
+
+  const heroTotal=c.heroes;
+  const monsters=Math.round(heroTotal*c.monMult);
+  place(MONSTER,monsters);
+  place(TOWN,c.towns);
+  place(DEN,c.dens);
+  place(LOOT,c.loot);
+
+  turn=0; running=false; clearInterval(timer);
+  document.getElementById('play').textContent='▶ RUN';
+  elWinner.style.display='none';
+  log(`— seeded: ${heroTotal} heroes + ${c.towns} towns vs ${monsters} monsters + ${c.dens} dens —`);
+  draw(); updateUI(0);
+}
+
+function log(msg,cls){
+  const d=document.createElement('div');
+  if(cls)d.className=cls;
+  d.textContent=msg;
+  elLog.prepend(d);
+  while(elLog.children.length>60) elLog.lastChild.remove();
+}
+
+function isEnemy(a,b){
+  if(!a||!b||!b.hp)return false;
+  if(STRUCT.has(a.type)) return false; // structures don't pick targets
+  if(MON_SIDE.has(a.type)) return HERO_SIDE.has(b.type);
+  if(HERO.has(a.type))     return MON_SIDE.has(b.type);
+  return false;
+}
+
+// find nearest enemy coord via simple radial scan
+function nearestEnemy(cell,x,y,maxR){
+  let best=null,bd=1e9;
+  for(let yy=0;yy<SIZE;yy++)for(let xx=0;xx<SIZE;xx++){
+    const t=grid[key(xx,yy)];
+    if(isEnemy(cell,t)){
+      const d=Math.abs(xx-x)+Math.abs(yy-y);
+      if(d<bd && d<=maxR){bd=d;best={x:xx,y:yy,d};}
+    }
+  }
+  return best;
+}
+
+function lineClear(x,y,tx,ty){
+  const dx=Math.sign(tx-x), dy=Math.sign(ty-y);
+  if(dx!==0&&dy!==0) return false; // straight lines only for archer
+  let cx=x+dx, cy=y+dy;
+  while(cx!==tx||cy!==ty){
+    if(!inb(cx,cy)||grid[key(cx,cy)].type===BARRIER) return false;
+    cx+=dx; cy+=dy;
+  }
+  return true;
+}
+
+function damage(tx,ty,amt,attacker){
+  const t=grid[key(tx,ty)];
+  if(!t||!t.hp) return;
+  t.hp-=amt;
+  if(t.hp<=0){
+    const srcName = attacker ? NAME[attacker.type] : '?';
+    if(HERO.has(t.type)){
+      // hero falls -> corpse (food) carrying its gold; nobody collects yet
+      log(`${srcName} kills ${NAME[t.type]} @${tx},${ty} → corpse (${t.gold||0}g)`,'e');
+      grid[key(tx,ty)]=newCell(FOOD,t.gold||0);
+    } else {
+      // monster/structure dies -> killer hero collects its gold
+      if(attacker && HERO.has(attacker.type) && (t.gold||0)>0){
+        attacker.gold=(attacker.gold||0)+t.gold;
+        log(`${srcName} slays ${NAME[t.type]} @${tx},${ty} (+${t.gold}g)`,'e');
+      } else {
+        log(`${srcName} destroys ${NAME[t.type]} @${tx},${ty}`,'e');
+      }
+      grid[key(tx,ty)]=newCell(EMPTY);
+    }
+  }
+}
+
+function step(){
+  let actions=0;
+  const _c=cfg(); const spawnPct=_c.spawnPct, eatHeal=_c.eatHeal,
+        titheMax=_c.titheMax, repairPerGold=_c.repairPerGold;
+  // collect actors and shuffle resolution order
+  const actors=[];
+  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+    const c=grid[key(x,y)];
+    if(c.hp) actors.push({x,y});
+  }
+  for(let i=actors.length-1;i>0;i--){const j=rnd(i+1);[actors[i],actors[j]]=[actors[j],actors[i]];}
+
+  for(const a of actors){
+    let {x,y}=a;
+    const cell=grid[key(x,y)];
+    if(!cell||!cell.hp) continue; // died earlier this turn
+
+    // 0. STRUCTURES — tithe gold from adjacent allies to repair, then spawn
+    if(STRUCT.has(cell.type)){
+      // collect gold from adjacent same-side units; each gold = repairPerGold HP
+      if(cell.hp<cell.maxhp){
+        const allies = cell.type===TOWN ? HERO : new Set([MONSTER]);
+        let taken=0;
+        for(let dy=-1;dy<=1&&taken<titheMax;dy++)for(let dx=-1;dx<=1&&taken<titheMax;dx++){
+          const xx=x+dx,yy=y+dy; if(!inb(xx,yy)||(!dx&&!dy))continue;
+          const u=grid[key(xx,yy)];
+          if(u.hp&&allies.has(u.type)&&(u.gold||0)>0){
+            const give=Math.min(u.gold, titheMax-taken);
+            u.gold-=give; taken+=give;
+          }
+        }
+        if(taken>0){
+          const before=cell.hp;
+          cell.hp=Math.min(cell.maxhp, cell.hp+taken*repairPerGold);
+          log(`${NAME[cell.type]} collects ${taken}g → +${cell.hp-before}hp`);
+          actions++;
+        }
+      }
+      if(Math.random()*100 < spawnPct){
+        const open=[];
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const xx=x+dx,yy=y+dy;
+          if((dx||dy)&&inb(xx,yy)&&grid[key(xx,yy)].type===EMPTY) open.push([xx,yy]);
+        }
+        if(open.length){
+          const [sx,sy]=open[rnd(open.length)];
+          if(cell.type===TOWN){
+            const roll=[WARRIOR,WARRIOR,ARCHER,MAGE,HEALER][rnd(5)];
+            grid[key(sx,sy)]=newCell(roll);
+          } else {
+            grid[key(sx,sy)]=newCell(MONSTER);
+          }
+          actions++;
+        }
+      }
+      continue;
+    }
+
+    // 1. HEAL (healer only)
+    if(cell.heal>0){
+      let did=false;
+      for(let dy=-2;dy<=2&&!did;dy++)for(let dx=-2;dx<=2&&!did;dx++){
+        const xx=x+dx,yy=y+dy; if(!inb(xx,yy))continue;
+        const t=grid[key(xx,yy)];
+        if(t.hp&&HERO.has(t.type)&&t.hp<t.maxhp&&!(dx===0&&dy===0)){
+          t.hp=Math.min(t.maxhp,t.hp+cell.heal); did=true; actions++;
+        }
+      }
+      // healers also drift toward wounded allies / away from danger
+      const ally=nearestWounded(x,y);
+      if(ally) moveToward(cell,x,y,ally.x,ally.y);
+      else { const e=nearestEnemy(cell,x,y,99); if(e) moveAway(cell,x,y,e.x,e.y); }
+      continue;
+    }
+
+    // 2. ATTACK if enemy in range
+    const tgt=nearestEnemy(cell,x,y,cell.range);
+    if(tgt){
+      if(cell.type===ARCHER){
+        if(tgt.d<=cell.range && (tgt.x===x||tgt.y===y) && lineClear(x,y,tgt.x,tgt.y)){
+          damage(tgt.x,tgt.y,cell.atk,cell); actions++; continue;
+        }
+      } else if(cell.type===MAGE){
+        if(tgt.d<=cell.range){
+          // splash 3x3 around target
+          for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+            const xx=tgt.x+dx,yy=tgt.y+dy;
+            if(inb(xx,yy)&&isEnemy(cell,grid[key(xx,yy)])) damage(xx,yy,cell.atk,cell);
+          }
+          actions++; continue;
+        }
+      } else { // warrior / monster melee
+        if(tgt.d<=cell.range){ damage(tgt.x,tgt.y,cell.atk,cell); actions++; continue; }
+      }
+    }
+
+    // 2b. MONSTER eats adjacent corpse -> partial heal + takes its gold
+    if(cell.type===MONSTER){
+      let ate=false;
+      for(let dy=-1;dy<=1&&!ate;dy++)for(let dx=-1;dx<=1&&!ate;dx++){
+        const xx=x+dx,yy=y+dy; if(!inb(xx,yy))continue;
+        const f=grid[key(xx,yy)];
+        if(f.type===FOOD){
+          const healAmt=Math.max(1,Math.round(cell.maxhp*eatHeal/100));
+          cell.hp=Math.min(cell.maxhp,cell.hp+healAmt);
+          cell.gold=(cell.gold||0)+(f.gold||0);
+          log(`monster eats corpse @${xx},${yy} (+${healAmt}hp${f.gold?`, +${f.gold}g`:''})`);
+          grid[key(xx,yy)]=newCell(EMPTY);
+          ate=true; actions++;
+        }
+      }
+      if(ate) continue;
+    }
+
+    // 3. GRAB adjacent loot (heroes)
+    if(HERO.has(cell.type)){
+      let got=false;
+      for(let dy=-1;dy<=1&&!got;dy++)for(let dx=-1;dx<=1&&!got;dx++){
+        const xx=x+dx,yy=y+dy; if(!inb(xx,yy))continue;
+        if(grid[key(xx,yy)].type===LOOT){
+          cell.maxhp+=2; cell.hp+=3; cell.atk+=1; cell.gold=(cell.gold||0)+1;
+          grid[key(xx,yy)]=newCell(EMPTY);
+          log(`${NAME[cell.type]} grabs loot @${xx},${yy} (+pow +1g)`);
+          got=true; actions++;
+        }
+      }
+      if(got) continue;
+    }
+
+    // 4. MOVE toward nearest enemy; else monsters seek corpses, heroes seek loot
+    const seek=nearestEnemy(cell,x,y,99);
+    if(seek){ if(moveToward(cell,x,y,seek.x,seek.y)) actions++; }
+    else if(cell.type===MONSTER){
+      const f=nearestFood(x,y);
+      if(f && moveToward(cell,x,y,f.x,f.y)) actions++;
+    }
+    else if(HERO.has(cell.type)){
+      const l=nearestLoot(x,y);
+      if(l && moveToward(cell,x,y,l.x,l.y)) actions++;
+    }
+  }
+
+  turn++;
+  draw(); updateUI(actions);
+  checkEnd();
+}
+
+function nearestWounded(x,y){
+  let best=null,bd=1e9;
+  for(let yy=0;yy<SIZE;yy++)for(let xx=0;xx<SIZE;xx++){
+    const t=grid[key(xx,yy)];
+    if(t.hp&&HERO.has(t.type)&&t.hp<t.maxhp){
+      const d=Math.abs(xx-x)+Math.abs(yy-y);
+      if(d<bd){bd=d;best={x:xx,y:yy};}
+    }
+  }
+  return best;
+}
+function nearestLoot(x,y){
+  let best=null,bd=1e9;
+  for(let yy=0;yy<SIZE;yy++)for(let xx=0;xx<SIZE;xx++){
+    if(grid[key(xx,yy)].type===LOOT){
+      const d=Math.abs(xx-x)+Math.abs(yy-y);
+      if(d<bd){bd=d;best={x:xx,y:yy};}
+    }
+  }
+  return best;
+}
+function nearestFood(x,y){
+  let best=null,bd=1e9;
+  for(let yy=0;yy<SIZE;yy++)for(let xx=0;xx<SIZE;xx++){
+    if(grid[key(xx,yy)].type===FOOD){
+      const d=Math.abs(xx-x)+Math.abs(yy-y);
+      if(d<bd){bd=d;best={x:xx,y:yy};}
+    }
+  }
+  return best;
+}
+
+function tryMove(cell,x,y,nx,ny){
+  if(!inb(nx,ny)) return false;
+  if(grid[key(nx,ny)].type!==EMPTY) return false;
+  grid[key(nx,ny)]=cell; grid[key(x,y)]=newCell(EMPTY);
+  return true;
+}
+function moveToward(cell,x,y,tx,ty){
+  const dx=Math.sign(tx-x), dy=Math.sign(ty-y);
+  // try the bigger axis first, then alternatives
+  const opts = Math.abs(tx-x)>Math.abs(ty-y)
+    ? [[dx,0],[0,dy],[dx,dy]] : [[0,dy],[dx,0],[dx,dy]];
+  for(const [mx,my] of opts){ if(mx||my){ if(tryMove(cell,x,y,x+mx,y+my)) return true; } }
+  return false;
+}
+function moveAway(cell,x,y,tx,ty){
+  const dx=Math.sign(x-tx), dy=Math.sign(y-ty);
+  for(const [mx,my] of [[dx,0],[0,dy],[dx,dy]]){
+    if(mx||my){ if(tryMove(cell,x,y,x+mx,y+my)) return true; }
+  }
+  return false;
+}
+
+function draw(){
+  ctx.fillStyle='#101317'; ctx.fillRect(0,0,cv.width,cv.height);
+  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+    const c=grid[key(x,y)];
+    if(c.type===EMPTY) continue;
+    const col=COL[c.type]; ctx.fillStyle=col;
+    const px=x*CELL, py=y*CELL;
+    if(c.type===BARRIER){ ctx.fillRect(px,py,CELL,CELL); }
+    else if(c.type===LOOT){
+      ctx.fillRect(px+3,py+3,CELL-6,CELL-6);
+    } else if(c.type===FOOD){
+      // corpse: dim brown plus a gold dot if it carries gold
+      ctx.fillRect(px+2,py+4,CELL-4,CELL-7);
+      ctx.fillRect(px+4,py+2,CELL-8,CELL-4);
+      if(c.gold>0){ ctx.fillStyle='#ffe27a'; ctx.fillRect(px+CELL-4,py+1,2,2); }
+    } else if(STRUCT.has(c.type)){
+      // structure: full tile with darker inner notch + hp bar
+      ctx.fillRect(px,py,CELL,CELL);
+      ctx.fillStyle='rgba(0,0,0,.45)';
+      ctx.fillRect(px+3,py+3,CELL-6,CELL-6);
+      if(c.hp){
+        const f=Math.max(0,c.hp/c.maxhp);
+        ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(px,py+CELL-2,CELL,2);
+        ctx.fillStyle= f>.5?'#4fd6a0':f>.25?'#e0a93d':'#e0533d';
+        ctx.fillRect(px,py+CELL-2,CELL*f,2);
+      }
+    } else {
+      ctx.fillRect(px+1,py+1,CELL-2,CELL-2);
+      // hp bar
+      if(c.hp){
+        const f=Math.max(0,c.hp/c.maxhp);
+        ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(px+1,py+CELL-2,CELL-2,1.6);
+        ctx.fillStyle= f>.5?'#4fd6a0':f>.25?'#e0a93d':'#e0533d';
+        ctx.fillRect(px+1,py+CELL-2,(CELL-2)*f,1.6);
+      }
+    }
+  }
+}
+
+function census(){
+  const t={[WARRIOR]:0,[ARCHER]:0,[MAGE]:0,[HEALER]:0,[MONSTER]:0,[LOOT]:0,[TOWN]:0,[DEN]:0,[FOOD]:0};
+  let heroGold=0, monGold=0, corpseGold=0;
+  for(const c of grid){
+    if(t[c.type]!==undefined) t[c.type]++;
+    if(HERO.has(c.type)) heroGold+=c.gold||0;
+    else if(c.type===MONSTER) monGold+=c.gold||0;
+    else if(c.type===FOOD) corpseGold+=c.gold||0;
+  }
+  t.heroGold=heroGold; t.monGold=monGold; t.corpseGold=corpseGold;
+  return t;
+}
+function updateUI(actions){
+  elTurn.textContent=turn; elActs.textContent=actions;
+  const t=census();
+  const heroes=t[WARRIOR]+t[ARCHER]+t[MAGE]+t[HEALER];
+  elTally.innerHTML=`
+    <span>Warriors</span><span class="n" style="color:var(--warrior)">${t[WARRIOR]}</span>
+    <span>Archers</span><span class="n" style="color:var(--archer)">${t[ARCHER]}</span>
+    <span>Mages</span><span class="n" style="color:var(--mage)">${t[MAGE]}</span>
+    <span>Healers</span><span class="n" style="color:var(--healer)">${t[HEALER]}</span>
+    <span>— Heroes —</span><span class="n">${heroes}</span>
+    <span>Towns</span><span class="n" style="color:#46c0e8">${t[TOWN]}</span>
+    <span>Monsters</span><span class="n" style="color:var(--monster)">${t[MONSTER]}</span>
+    <span>Dens</span><span class="n" style="color:#b8434f">${t[DEN]}</span>
+    <span>Corpses</span><span class="n" style="color:#a07a4a">${t[FOOD]}</span>
+    <span>Loot left</span><span class="n" style="color:var(--loot)">${t[LOOT]}</span>
+    <span>Hero gold</span><span class="n" style="color:var(--loot)">${t.heroGold}</span>
+    <span>Monster gold</span><span class="n" style="color:var(--loot)">${t.monGold}</span>`;
+}
+function checkEnd(){
+  const t=census();
+  const heroForce=t[WARRIOR]+t[ARCHER]+t[MAGE]+t[HEALER]+t[TOWN];
+  const monForce=t[MONSTER]+t[DEN];
+  if(heroForce===0||monForce===0){
+    running=false; clearInterval(timer);
+    document.getElementById('play').textContent='▶ RUN';
+    const heroWin = monForce===0 && heroForce>0;
+    const w = heroWin ? 'HEROES PREVAIL'
+            : heroForce===0 && monForce>0 ? 'MONSTERS OVERRUN' : 'MUTUAL ANNIHILATION';
+    elWinner.textContent=w;
+    elWinner.style.color='#0d0f12';
+    elWinner.style.background = heroWin ? '#4fd6a0':'#e0533d';
+    elWinner.style.display='block';
+    log(`=== ${w} on turn ${turn} ===`,'e');
+  }
+}
+
+// controls
+const playBtn=document.getElementById('play');
+function loop(){ if(running){ step(); } }
+playBtn.onclick=()=>{
+  running=!running;
+  playBtn.textContent = running ? '⏸ PAUSE' : '▶ RUN';
+  clearInterval(timer);
+  if(running) timer=setInterval(loop,delay);
+};
+document.getElementById('step').onclick=()=>{ if(!running) step(); };
+document.getElementById('reset').onclick=()=>seed();
+document.getElementById('seed').onclick=()=>seed();
+document.getElementById('speed').oninput=e=>{
+  delay = 640 - (+e.target.value);
+  if(running){ clearInterval(timer); timer=setInterval(loop,delay); }
+};
+
+// one-click scenarios — each is a set of slider overrides on the defaults
+const SCENARIOS={
+  balanced:{ sHeroes:28,sMonMult:16,sLoot:14,sBarr:26,sMonHp:10,sMonAtk:4,sMonRng:1,sEat:35,
+             sTowns:2,sDens:3,sStructHp:40,sSpawn:18,sTithe:3,sRepair:2,sWar:9,sArc:7,sMag:5,sHea:5 },
+  laststand:{ sHeroes:24,sMonMult:40,sTowns:1,sDens:0,sStructHp:110,sSpawn:30,sTithe:8,sRepair:4,
+              sBarr:34,sMonRng:1,sEat:30 },
+  glass:{ sHeroes:30,sMonMult:16,sWar:1,sArc:6,sMag:12,sHea:0,sLoot:18,sBarr:18 },
+  siege:{ sHeroes:28,sMonMult:18,sStructHp:120,sTithe:15,sRepair:10,sSpawn:24,sTowns:3,sDens:3,sBarr:30 },
+  ranged:{ sHeroes:28,sMonMult:14,sMonRng:3,sMonHp:12,sMonAtk:4,sEat:35 },
+  alife:{ sHeroes:26,sMonMult:16,sLoot:40,sEat:85,sSpawn:28,sTowns:3,sDens:4,sStructHp:60,sBarr:22 },
+};
+function applyScenario(name){
+  const base={...SCENARIOS.balanced}, over=SCENARIOS[name]||{};
+  const full={...base,...over};
+  applySnapshot(full);   // sets sliders + refreshes labels
+  seed();                // rebuild board immediately so the click does something visible
+  if(typeof pmsg==='function') pmsg(`scenario: ${name}`);
+}
+document.querySelectorAll('button.sc').forEach(b=>{
+  b.onclick=()=>applyScenario(b.dataset.scenario);
+});
+
+// SHARE button in the main controls (mirrors EXPORT, more discoverable)
+document.getElementById('share').onclick=()=>{
+  if(typeof exportPreset==='function') exportPreset();
+};
+
+// tuning slider readouts + live ratio preview
+const sliderMap=[
+  ['sHeroes','vHeroes',x=>x],['sMonMult','vMonMult',x=>(x/10).toFixed(1)],
+  ['sLoot','vLoot',x=>x],['sBarr','vBarr',x=>x],
+  ['sMonHp','vMonHp',x=>x],['sMonAtk','vMonAtk',x=>x],['sMonRng','vMonRng',x=>x],['sEat','vEat',x=>x],
+  ['sTowns','vTowns',x=>x],['sDens','vDens',x=>x],['sStructHp','vStructHp',x=>x],['sSpawn','vSpawn',x=>x],
+  ['sTithe','vTithe',x=>x],['sRepair','vRepair',x=>x],
+  ['sWar','vWar',x=>x],['sArc','vArc',x=>x],['sMag','vMag',x=>x],['sHea','vHea',x=>x],
+];
+function refreshTuneLabels(){
+  for(const [sid,vid,fn] of sliderMap)
+    document.getElementById(vid).textContent=fn(+document.getElementById(sid).value);
+  const c=cfg();
+  const heroes=c.heroes, mon=Math.round(heroes*c.monMult);
+  document.getElementById('rMon').textContent=mon;
+  document.getElementById('rHero').textContent=heroes;
+  document.getElementById('rRatio').textContent=c.monMult.toFixed(1);
+}
+for(const [sid] of sliderMap)
+  document.getElementById(sid).addEventListener('input',refreshTuneLabels);
+refreshTuneLabels();
+
+/* ---------- Presets (persistent storage) ---------- */
+const elPName=document.getElementById('presetName'),
+      elPList=document.getElementById('presetList'),
+      elExportBox=document.getElementById('presetCode'),
+      elPMsg=document.getElementById('presetMsg');
+function pmsg(t){ elPMsg.textContent=t; if(t) setTimeout(()=>{if(elPMsg.textContent===t)elPMsg.textContent='';},2600); }
+
+function snapshot(){
+  const s={};
+  for(const [sid] of sliderMap) s[sid]=+document.getElementById(sid).value;
+  return s;
+}
+function applySnapshot(s){
+  for(const [sid] of sliderMap){
+    if(sid in s){ const el=document.getElementById(sid); if(el) el.value=s[sid]; }
+  }
+  refreshTuneLabels();
+}
+
+function listPresets(){
+  let names=[];
+  try{
+    const res=Store.list('preset:');
+    names=(res&&res.keys?res.keys:[]).map(k=>k.replace(/^preset:/,'')).sort();
+  }catch(e){}
+  const cur=elPList.value;
+  elPList.innerHTML='<option value="">— saved presets —</option>'+
+    names.map(n=>`<option value="${n.replace(/"/g,'&quot;')}">${n}</option>`).join('');
+  if(names.includes(cur)) elPList.value=cur;
+  return names;
+}
+function savePreset(name){
+  const clean=name.trim().replace(/[\s/\\'"]+/g,'_').slice(0,40);
+  if(!clean){ pmsg('enter a name first'); return; }
+  try{
+    Store.set('preset:'+clean, JSON.stringify(snapshot()));
+    listPresets(); elPList.value=clean; elPName.value='';
+    pmsg(`saved "${clean}"`);
+  }catch(e){ pmsg('save failed'); }
+}
+function loadPreset(name){
+  if(!name){ pmsg('pick a preset'); return; }
+  try{
+    const res=Store.get('preset:'+name);
+    if(!res||!res.value){ pmsg('not found'); return; }
+    applySnapshot(JSON.parse(res.value));
+    pmsg(`loaded "${name}" — RESET to apply`);
+  }catch(e){ pmsg('load failed'); }
+}
+function deletePreset(name){
+  if(!name){ pmsg('pick a preset'); return; }
+  try{
+    Store.delete('preset:'+name);
+    listPresets(); pmsg(`deleted "${name}"`);
+  }catch(e){ pmsg('delete failed'); }
+}
+
+// export current sliders as a shareable code; import parses it back
+function exportPreset(){
+  const code=btoa(JSON.stringify(snapshot()));
+  elExportBox.value=code; elExportBox.style.display='block';
+  elExportBox.select();
+  // also write to the URL hash so the link itself carries the config
+  try{ history.replaceState(null,'','#'+code); }catch(e){}
+  const link=location.origin+location.pathname+'#'+code;
+  try{ navigator.clipboard.writeText(link); pmsg('share link copied to clipboard'); }
+  catch(e){ pmsg('code ready — copy it'); }
+}
+function importPreset(){
+  let raw=(elExportBox.value||'').trim();
+  // accept either a bare code or a full URL with #code
+  const hashIdx=raw.indexOf('#'); if(hashIdx>=0) raw=raw.slice(hashIdx+1);
+  if(!raw){ elExportBox.style.display='block'; pmsg('paste a code first'); return; }
+  try{
+    const snap=JSON.parse(atob(raw));
+    if(typeof snap!=='object'||!snap) throw 0;
+    applySnapshot(snap);
+    pmsg('imported — RESET to apply');
+  }catch(e){ pmsg('invalid code'); }
+}
+// if the page is opened with a #code in the URL, load it before first seed
+function applyHashIfPresent(){
+  const h=(location.hash||'').replace(/^#/,'');
+  if(!h) return false;
+  try{
+    const snap=JSON.parse(atob(h));
+    if(typeof snap==='object'&&snap){ applySnapshot(snap); return true; }
+  }catch(e){}
+  return false;
+}
+
+document.getElementById('presetSave').onclick=()=>savePreset(elPName.value);
+elPName.addEventListener('keydown',e=>{ if(e.key==='Enter') savePreset(elPName.value); });
+document.getElementById('presetLoad').onclick=()=>loadPreset(elPList.value);
+document.getElementById('presetDelete').onclick=()=>deletePreset(elPList.value);
+document.getElementById('presetExport').onclick=exportPreset;
+document.getElementById('presetImport').onclick=importPreset;
+
+// seed a built-in "Balanced" preset on first run, then populate the list
+try{
+  if(!Store.get('preset:Balanced_1.6'))
+    Store.set('preset:Balanced_1.6', JSON.stringify(snapshot()));
+}catch(e){}
+listPresets();
+
+// a shared link (#code) overrides defaults on load
+if(applyHashIfPresent()) pmsg('loaded from shared link');
+
+seed();
+</script>
+</body>
+</html>
